@@ -154,6 +154,16 @@
       box-shadow: 0 0 0 2px rgba(255, 141, 40, 0.2);
     }
 
+    /* Hojas inferiores (modales): ocultas por completo cuando están cerradas,
+       para que no se asomen debajo del teléfono escalado */
+    [id^="modal-"]:not(#modal-backdrop) {
+      transition: transform 0.35s ease-out, visibility 0s linear 0s;
+    }
+    [id^="modal-"]:not(#modal-backdrop).translate-y-full {
+      visibility: hidden;
+      transition: transform 0.35s ease-out, visibility 0s linear 0.35s;
+    }
+
     /* Selector circular (radio) estilo iOS: relleno naranja completo al seleccionar */
     .ios-radio {
       -webkit-appearance: none;
@@ -249,8 +259,10 @@
   <!-- ================= ÁREA DE TRABAJO PRINCIPAL (DISPOSITIVO iOS) ================= -->
   <main class="flex-1 flex items-center justify-center p-3 sm:p-6 overflow-y-auto bg-slate-950/90 backdrop-blur-sm relative">
     
+    <!-- Contenedor que ajusta el tamaño del teléfono a la ventana (ver fitPhoneToViewport) -->
+    <div id="phone-scaler" class="relative flex-shrink-0" style="width: 393px; height: 852px;">
     <!-- Marco del Dispositivo iPhone 15 Pro -->
-    <div class="relative w-full max-w-[393px] h-[852px] max-h-[92vh] bg-black rounded-[50px] shadow-phone border-[4px] border-slate-700/50 flex flex-col overflow-hidden select-none">
+    <div id="phone-frame" class="absolute top-0 left-0 w-[393px] h-[852px] origin-top-left bg-black rounded-[50px] shadow-phone border-[4px] border-slate-700/50 flex flex-col overflow-hidden select-none">
       
       <!-- Dynamic Island / Notch Notch de iOS -->
       <div class="absolute top-0 left-0 right-0 h-11 z-40 flex justify-center items-center pointer-events-none">
@@ -1038,17 +1050,19 @@
 
                   <div class="space-y-2">
                     <input type="date" id="tour-date-input" value="2026-11-18" min="2026-11-10" class="w-full h-11 px-3 bg-gray-50 border border-gray-200 rounded-xl text-sm font-medium focus:outline-none focus:border-appleOrange">
-                    <select id="tour-time-select" class="w-full h-11 px-3 bg-gray-50 border border-gray-200 rounded-xl text-sm font-medium focus:outline-none focus:border-appleOrange text-gray-800">
-                      <option value="">Seleccionar hora</option>
-                      <option value="10:00 h">10:00 h</option>
-                      <option value="12:00 h">12:00 h</option>
-                      <option value="16:00 h">16:00 h</option>
-                    </select>
+                    <div class="relative">
+                      <select id="tour-time-select" class="appearance-none w-full h-11 pl-3 pr-10 bg-gray-50 border border-gray-200 rounded-xl text-sm font-medium focus:outline-none focus:border-appleOrange text-gray-800 cursor-pointer">
+                        <option value="">Seleccionar hora</option>
+                        <option value="10:00 h">10:00 h</option>
+                        <option value="12:00 h">12:00 h</option>
+                        <option value="16:00 h">16:00 h</option>
+                      </select>
+                      <svg class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-800 stroke-current" fill="none" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 9l6 6 6-6"/></svg>
+                    </div>
                   </div>
 
                   <button onclick="triggerTourBooking()" class="w-full h-11 bg-appleOrange text-white font-semibold rounded-xl text-sm shadow-ios-button active-scale flex items-center justify-center space-x-1">
                     <span>Agendar</span>
-                    <svg class="w-4 h-4 stroke-current" fill="none" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
                   </button>
                 </div>
               </div>
@@ -1725,6 +1739,7 @@
 
     </div>
 
+    </div><!-- /phone-scaler -->
   </main>
 
   <!-- ================= MODALES Y SHEETS ESTILO iOS ================= -->
@@ -1826,6 +1841,41 @@
   <script>
     // Variables globales de estado y referencias de pantalla
     let screenWelcome, screenLogin, screenRegister, screenMain, screenNatPicker, screenBookingFlow, screenTalkProf, screenConfirmation, btnRegNext;
+    // ================= AJUSTE DEL TELÉFONO AL TAMAÑO DE LA VENTANA =================
+    // Escala todo el teléfono (393 × 852) para que quepa completo en la ventana sin deformarse.
+    const PHONE_W = 393, PHONE_H = 852;
+    window.__phoneScale = 1;
+    function fitPhoneToViewport() {
+      const main = document.querySelector('main');
+      const wrap = document.getElementById('phone-scaler');
+      const phone = document.getElementById('phone-frame');
+      if (!main || !wrap || !phone) return;
+      const cs = getComputedStyle(main);
+      const availW = main.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+      const availH = main.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+      const scale = Math.max(0.3, Math.min(1, availW / PHONE_W, availH / PHONE_H));
+      window.__phoneScale = scale;
+      phone.style.transform = `scale(${scale})`;
+      wrap.style.width = `${PHONE_W * scale}px`;
+      wrap.style.height = `${PHONE_H * scale}px`;
+
+      // Las hojas inferiores (modales) están fuera del teléfono: se escalan igual
+      // y se alinean con su borde inferior para que se vean dentro de la pantalla del teléfono.
+      const phoneRect = wrap.getBoundingClientRect();
+      const gapBottom = Math.max(0, window.innerHeight - phoneRect.bottom);
+      document.querySelectorAll('[id^="modal-"]:not(#modal-backdrop)').forEach(modal => {
+        modal.style.zoom = scale;
+        modal.style.maxWidth = `${PHONE_W}px`;
+        modal.style.bottom = `${gapBottom / scale}px`;
+      });
+    }
+    window.addEventListener('resize', fitPhoneToViewport);
+    document.addEventListener('DOMContentLoaded', () => {
+      fitPhoneToViewport();
+      const main = document.querySelector('main');
+      if (main && window.ResizeObserver) new ResizeObserver(fitPhoneToViewport).observe(main);
+    });
+
     let currentRegStep = 1;
     let activeTab = 'home';
     let selectedGenderVal = '';
@@ -2905,7 +2955,7 @@
 
       col.addEventListener('pointermove', e => {
         if (!isDragging) return;
-        const dy = e.clientY - dragStartY;
+        const dy = (e.clientY - dragStartY) / (window.__phoneScale || 1);
         if (Math.abs(dy) > 3) dragMoved = true;
         col.scrollTop = dragStartScroll - dy;
         const now = performance.now();
@@ -2933,7 +2983,7 @@
         const last = velocitySamples[velocitySamples.length - 1];
         let velocity = 0;
         if (last && first && last.t > first.t && now - last.t < 60) {
-          velocity = (first.y - last.y) / (last.t - first.t);
+          velocity = (first.y - last.y) / (last.t - first.t) / (window.__phoneScale || 1);
         }
         // Proyección de inercia: distancia recorrida = velocidad × constante de tiempo
         const projected = col.scrollTop + velocity * WHEEL_TIME_CONSTANT;
